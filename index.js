@@ -4,6 +4,7 @@ import express from "express";
 import cors from "cors";
 import compression from "compression";
 import { connectDB, disconnectDB, getDbState } from "./config/db.js";
+import { CLIENT_URL } from "./config/clientUrl.js";
 import noticeRoutes from "./routes/noticeRoutes.js";
 import blogRoutes from "./routes/blogRoutes.js";
 import userRoutes from "./routes/userRoutes.js";
@@ -19,19 +20,58 @@ import reactionRoutes from "./routes/reactionRoutes.js";
 const app = express();
 
 const PORT = Number(process.env.PORT) || 5000;
-const CLIENT_URL = process.env.CLIENT_URL || "http://localhost:3000";
+// Render requires an explicit wildcard bind; Node's implicit bind is IPv6-only
+// in some environments. HOST can override it if a platform needs a specific IP.
+const HOST = process.env.HOST || "0.0.0.0";
+
+// Render terminates TLS before the request reaches Express, so trust exactly
+// one proxy hop. This keeps express-rate-limit keyed on the real client IP.
+app.set("trust proxy", 1);
+
+// Reject unexpected browser origins instead of blindly reflecting them.
+// Requests without an Origin header (curl, server-to-server, health checks)
+// stay allowed. CORS_ORIGINS is an optional comma-separated extra allowlist
+// for local/preview origins; CLIENT_URL remains the single JWKS origin.
+const allowedOrigins = new Set(
+  [
+    CLIENT_URL,
+    ...(process.env.CORS_ORIGINS ?? "")
+      .split(",")
+      .map((origin) => origin.trim().replace(/\/+$/, ""))
+      .filter(Boolean),
+  ].map((origin) => origin.replace(/\/+$/, ""))
+);
 
 // Compress JSON/bodies (gzip/deflate/br when supported) before they leave the
 // process; harmless for tiny health responses, meaningful for list payloads.
 app.use(compression());
-app.use(cors({ origin: CLIENT_URL, credentials: true }));
+app.use(
+  cors({
+    origin(origin, callback) {
+      if (!origin || allowedOrigins.has(origin.replace(/\/+$/, ""))) {
+        return callback(null, true);
+      }
+      const error = new Error(`Origin ${origin} is not allowed by CORS`);
+      error.status = 403;
+      return callback(error);
+    },
+    credentials: true,
+    methods: ["GET", "HEAD", "PUT", "PATCH", "POST", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization", "Accept"],
+    maxAge: 600,
+  })
+);
 app.use(express.json({ limit: "10mb" }));
 app.use(express.urlencoded({ extended: true }));
 
 app.get("/api/health", (_req, res) => {
-  res.json({
-    status: "ok",
-    db: getDbState(),
+  const db = getDbState();
+  const ready = db === "connected";
+  // Render's health check should notice a lost database connection instead of
+  // reporting a healthy service forever. The payload shape is unchanged.
+  res.status(ready ? 200 : 503).json({
+    status: ready ? "ok" : "degraded",
+    db,
     uptime: process.uptime(),
   });
 });
@@ -135,8 +175,8 @@ async function start() {
     process.exit(1);
   }
 
-  const server = app.listen(PORT, () => {
-    console.log(`Server running on port ${PORT}`);
+  const server = app.listen(PORT, HOST, () => {
+    console.log(`Server running on ${HOST}:${PORT}`);
   });
 
   server.on("error", (err) => {
@@ -146,8 +186,15 @@ async function start() {
 
   const shutdown = async (signal) => {
     console.log(`\n[shutdown] ${signal} received`);
+    // Never hang past Render's SIGTERM grace period if a connection lingers.
+    const forceExit = setTimeout(() => {
+      console.error("[shutdown] timed out waiting for connections to close");
+      process.exit(1);
+    }, 10_000);
+    forceExit.unref();
     server.close(async () => {
       await disconnectDB();
+      clearTimeout(forceExit);
       process.exit(0);
     });
   };

@@ -4,6 +4,9 @@
   "description": "Social Work Site API",
   "main": "index.js",
   "type": "module",
+  "engines": {
+    "node": ">=20.19.0"
+  },
   "scripts": {
     "dev": "nodemon index.js",
     "start": "node index.js"

@@ -1,10 +1,9 @@
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import User from "../models/User.js";
+import { JWKS_URL } from "../config/clientUrl.js";
 import { verifyToken } from "./verifyToken.js";
 
-const JWKS = createRemoteJWKSet(
-  new URL(`${process.env.CLIENT_URL}/api/auth/jwks`)
-);
+const JWKS = createRemoteJWKSet(JWKS_URL);
 
 export const optionalVerifyToken = async (req, _res, next) => {
   const authHeader = req.headers.authorization;
