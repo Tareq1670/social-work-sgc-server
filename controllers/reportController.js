@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import Report from "../models/Report.js";
 import User from "../models/User.js";
+import ModeratorSetting from "../models/ModeratorSetting.js";
 
 const REPORT_TTL_DAYS = 7;
 
@@ -84,6 +85,19 @@ export const getMyReports = async (req, res) => {
 
 export const createReport = async (req, res) => {
   try {
+    const pause = await ModeratorSetting.findOne({
+      "accessControls.pauseReportSubmissions": true,
+    })
+      .select("_id")
+      .lean();
+    if (pause) {
+      return res.status(403).json({
+        success: false,
+        message:
+          "এই মুহূর্তে নতুন রিপোর্ট জমা দেওয়া সাময়িকভাবে বন্ধ রয়েছে। অনুগ্রহ করে পরে আবার চেষ্টা করুন।",
+      });
+    }
+
     const { studentId, message } = req.body || {};
 
     if (!message?.trim()) {

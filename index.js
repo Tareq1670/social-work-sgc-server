@@ -14,6 +14,8 @@ import routineRoutes from "./routes/routineRoutes.js";
 import reportRoutes from "./routes/reportRoutes.js";
 import departmentInfoRoutes from "./routes/departmentInfoRoutes.js";
 import facultyRoutes from "./routes/facultyRoutes.js";
+import heroRoutes from "./routes/heroRoutes.js";
+import moderatorSettingsRoutes from "./routes/moderatorSettingsRoutes.js";
 import commentRoutes from "./routes/commentRoutes.js";
 import reactionRoutes from "./routes/reactionRoutes.js";
 
@@ -93,6 +95,8 @@ app.get("/", (_req, res) => {
       "/api/reports",
       "/api/department-info",
       "/api/faculty",
+      "/api/hero",
+      "/api/moderator",
     ],
   });
 });
@@ -106,6 +110,8 @@ app.use("/api/routines", routineRoutes);
 app.use("/api/reports", reportRoutes);
 app.use("/api/department-info", departmentInfoRoutes);
 app.use("/api/faculty", facultyRoutes);
+app.use("/api/hero", heroRoutes);
+app.use("/api/moderator", moderatorSettingsRoutes);
 // Comment and reaction routes define full paths ("/blogs/:blogId/...",
 // "/comments/:id"), so they mount at /api rather than a single prefix.
 app.use("/api", commentRoutes);
